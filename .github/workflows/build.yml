@@ -1,0 +1,72 @@
+name: Build RootHide Signin Helper
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      # 手机端只需上传 bootstrap.zip + 本 workflow 两个文件；
+      # 若仓库里已经是完整工程目录，则直接使用根目录。
+      - name: Unpack source
+        run: |
+          if [ -f bootstrap.zip ]; then
+            rm -rf project && mkdir project
+            unzip -q bootstrap.zip -d project
+            if [ -f project/Makefile ]; then
+              echo "SRC=project" >> "$GITHUB_ENV"
+            else
+              SUB=$(find project -mindepth 1 -maxdepth 1 -type d | head -1)
+              echo "SRC=$SUB" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "SRC=." >> "$GITHUB_ENV"
+          fi
+          echo "Source dir selected (see GITHUB_ENV below)"
+
+      - name: Install roothide Theos
+        run: |
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos)"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/theos/sdks"
+          rm -rf "$HOME/sdks-src"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$HOME/sdks-src"
+          cd "$HOME/sdks-src"
+          git sparse-checkout set iPhoneOS16.5.sdk
+          cp -R iPhoneOS16.5.sdk "$HOME/theos/sdks/"
+          echo "Theos: $HOME/theos"
+          ls "$HOME/theos/sdks"
+
+      - name: Build tweak .deb
+        run: |
+          export THEOS="$HOME/theos"
+          cd "$SRC"
+          make clean
+          make package FINALPACKAGE=1
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp packages/*.deb "$GITHUB_WORKSPACE/out/"
+          ls -l "$GITHUB_WORKSPACE/out"
+
+      - name: Build Helper .app and pack .ipa
+        run: |
+          export THEOS="$HOME/theos"
+          cd "$SRC/app"
+          make clean
+          make FINALPACKAGE=1
+          APP=$(find .theos -type d -name "SGCCHelper.app" | head -1)
+          if [ -z "$APP" ]; then echo "SGCCHelper.app not found"; exit 1; fi
+          rm -rf ipa-build && mkdir -p ipa-build/Payload
+          cp -R "$APP" ipa-build/Payload/
+          cd ipa-build
+          zip -qr "$GITHUB_WORKSPACE/out/SGCCHelper.ipa" Payload
+          ls -l "$GITHUB_WORKSPACE/out"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SGCCAutoCheckIn
+          path: out
+          if-no-files-found: error
