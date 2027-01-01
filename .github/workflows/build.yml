@@ -27,9 +27,13 @@ jobs:
           fi
           echo "Source dir selected (see GITHUB_ENV below)"
 
+      # 直接 clone 而不是跑 install-theos：后者会请求 api.github.com，
+      # 在 runner 上容易被限流报 "api.github.com request failed?!"
       - name: Install roothide Theos
         run: |
-          bash -c "$(curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos)"
+          brew install ldid dpkg xz || true
+          rm -rf "$HOME/theos"
+          git clone --depth 1 --recursive https://github.com/roothide/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           mkdir -p "$HOME/theos/sdks"
           rm -rf "$HOME/sdks-src"
@@ -39,6 +43,7 @@ jobs:
           cp -R iPhoneOS16.5.sdk "$HOME/theos/sdks/"
           echo "Theos: $HOME/theos"
           ls "$HOME/theos/sdks"
+          ls "$HOME/theos/lib/iphone/roothide" 2>/dev/null | head -20
 
       - name: Build tweak .deb
         run: |
