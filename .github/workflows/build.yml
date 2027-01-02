@@ -50,7 +50,7 @@ jobs:
           export THEOS="$HOME/theos"
           cd "$SRC"
           # zip created on Windows loses unix exec bits; dpkg needs postinst executable
-          chmod +x layout/DEBIAN/postinst 2>/dev/null || true
+          chmod 755 layout/DEBIAN/postinst 2>/dev/null || true
           make clean
           make package FINALPACKAGE=1
           mkdir -p "$GITHUB_WORKSPACE/out"
